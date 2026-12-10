@@ -107,7 +107,7 @@ input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 
   padding: 0.5rem 1rem; cursor: pointer;
   background: var(--accent); color: var(--accent-text);
 }
-.btn:hover:not(:disabled) { filter: brightness(1.07); }
+@media (hover: hover) { .btn:hover:not(:disabled) { filter: brightness(1.07); } }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn-ghost { background: transparent; color: var(--text); border-color: var(--border); }
 .btn-danger { background: transparent; color: var(--again); border-color: var(--border); }
@@ -206,3 +206,100 @@ kbd { font: 0.75rem ui-monospace, monospace; border: 1px solid var(--border); bo
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 .toast.error { background: var(--again); color: #fff; }
+
+/* ---------- Touch & mobile ---------- */
+
+html { -webkit-text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+button, .btn, a, .study-card { touch-action: manipulation; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 40px; }
+.btn-sm { min-height: 32px; }
+.study-card { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.study-card .back { user-select: text; -webkit-user-select: text; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+}
+.container {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(4rem, env(safe-area-inset-bottom));
+}
+
+/* Keyboard hints only make sense with a real keyboard */
+@media (hover: none) and (pointer: coarse) {
+  kbd, .key-hint { display: none !important; }
+}
+
+@media (max-width: 600px) {
+  body { font-size: 15.5px; }
+  input, textarea { font-size: 16px; } /* stops iOS zooming into fields */
+  h1 { font-size: 1.4rem; }
+  .container { padding-top: 1rem; }
+  .panel { padding: 1rem; }
+  .topbar { padding-bottom: 0.6rem; }
+  #user-email { display: none; }
+  .auth { margin-top: 1.5rem; }
+
+  /* Deck list: name on its own line, counts + Study underneath */
+  .deck-item { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem 1rem; padding: 0.9rem 1rem; }
+  .deck-item .name { grid-column: 1 / -1; }
+  .deck-item .counts { justify-content: flex-start; min-width: 0; font-size: 1.05rem; }
+  .deck-item .btn { min-height: 40px; padding: 0.5rem 1.4rem; }
+
+  /* Deck header: actions become a full-width row */
+  .deck-actions { width: 100%; }
+  .deck-actions .btn { flex: 1; }
+
+  /* Card table becomes a stack of cards */
+  .card-table thead { display: none; }
+  .card-table, .card-table tbody { display: block; }
+  .card-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "front status" "back status" "actions actions";
+    gap: 0.25rem 0.75rem;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-table td { display: block; border: 0; padding: 0; max-width: none; width: auto; }
+  .card-table td.text { width: auto; max-width: none; min-width: 0; }
+  .card-table td.front { grid-area: front; font-weight: 600; }
+  .card-table td.back { grid-area: back; color: var(--muted); }
+  .card-table td.status { grid-area: status; text-align: right; }
+  .card-table td.actions { grid-area: actions; text-align: left; display: flex; gap: 1.25rem; }
+  .card-table td.actions .btn-link { padding: 0.35rem 0; font-size: 0.95rem; }
+  .card-table td.actions .sep { display: none; }
+  .card-table tr.editing { grid-template-columns: 1fr; grid-template-areas: "front" "back" "actions"; padding: 0.85rem 0.5rem; }
+  .card-table tr.editing td.status { display: none; }
+  .card-table tr.editing td.text::before { content: attr(data-label); display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.2rem; }
+  .card-table tr.editing td.actions { gap: 0.5rem; }
+  .card-table tr.editing td.actions .btn { flex: 1; }
+  .cards-head input[type="search"] { max-width: none !important; width: 100%; }
+
+  /* Study: card fills the screen, answer buttons pinned to the bottom for thumbs */
+  .study-head { margin-bottom: 0.75rem; }
+  .study-card {
+    min-height: calc(100dvh - 15rem);
+    padding: 1.5rem 1rem;
+    font-size: 1.3rem;
+  }
+  .study-actions {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    margin: 0;
+    padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.45rem;
+  }
+  .study-actions .show { grid-column: 1 / -1; }
+  .study-actions .show { min-width: 0; min-height: 52px; font-size: 1.05rem; }
+  .study-actions:has(> a) { grid-template-columns: 1fr 1fr; }
+  .study-actions:has(> a) > .btn:not(.btn-ghost) { grid-column: 1 / -1; }
+  .rate { min-width: 0; max-width: none; min-height: 60px; padding: 0.5rem 0.25rem; font-size: 0.95rem; }
+  .study { padding-bottom: 6rem; }
+  .done { padding: 2rem 0.5rem; }
+}

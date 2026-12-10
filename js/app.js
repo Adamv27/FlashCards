@@ -285,7 +285,7 @@ async function renderDeck(token, deckId) {
             h('h1', { style: 'margin-top:0.25rem' }, deck.name),
             deck.description ? h('p', { class: 'muted', style: 'margin:0' }, deck.description) : null,
           ),
-          h('div', { class: 'row' },
+          h('div', { class: 'row deck-actions' },
             h('button', { class: 'btn', disabled: !cards.length, onclick: () => (location.hash = `#/study/${deck.id}`) }, 'Study'),
             h('button', { class: 'btn btn-ghost', onclick: () => renderHeader(true) }, 'Edit'),
             h('button', { class: 'btn btn-danger', onclick: deleteDeck }, 'Delete'),
@@ -355,7 +355,7 @@ async function renderDeck(token, deckId) {
       h('div', null, h('label', { for: 'back' }, 'Back'), back),
     ),
     h('div', { class: 'row spread', style: 'margin-top:0.75rem' },
-      h('span', { class: 'muted small' }, 'Ctrl+Enter to add'),
+      h('span', { class: 'muted small key-hint' }, 'Ctrl+Enter to add'),
       h('button', { class: 'btn', type: 'submit' }, 'Add card'),
     ),
   );
@@ -369,12 +369,12 @@ async function renderDeck(token, deckId) {
 
   function cardRow(card) {
     return h('tr', null,
-      h('td', { class: 'text' }, card.front),
-      h('td', { class: 'text' }, card.back),
-      h('td', null, h('span', { class: `badge ${card.state}` }, card.state), h('div', { class: 'muted small' }, dueLabel(card))),
+      h('td', { class: 'text front', 'data-label': 'Front' }, card.front),
+      h('td', { class: 'text back', 'data-label': 'Back' }, card.back),
+      h('td', { class: 'status' }, h('span', { class: `badge ${card.state}` }, card.state), h('div', { class: 'muted small' }, dueLabel(card))),
       h('td', { class: 'actions' },
         h('button', { class: 'btn-link small', onclick: (e) => editRow(card, e.target.closest('tr')) }, 'Edit'),
-        ' · ',
+        h('span', { class: 'sep' }, ' · '),
         h('button', { class: 'btn-link small', style: 'color:var(--again)', onclick: () => deleteCard(card) }, 'Delete'),
       ),
     );
@@ -392,9 +392,9 @@ async function renderDeck(token, deckId) {
       renderTable();
     }
     const row = h('tr', { class: 'editing' },
-      h('td', { class: 'text' }, f),
-      h('td', { class: 'text' }, b),
-      h('td', null),
+      h('td', { class: 'text front', 'data-label': 'Front' }, f),
+      h('td', { class: 'text back', 'data-label': 'Back' }, b),
+      h('td', { class: 'status' }),
       h('td', { class: 'actions' },
         h('button', { class: 'btn btn-sm', onclick: save }, 'Save'), ' ',
         h('button', { class: 'btn btn-ghost btn-sm', onclick: renderTable }, 'Cancel'),
@@ -418,7 +418,7 @@ async function renderDeck(token, deckId) {
       ? cards.filter((c) => c.front.toLowerCase().includes(filter) || c.back.toLowerCase().includes(filter))
       : cards;
     tableWrap.replaceChildren(
-      h('div', { class: 'row spread', style: 'margin-bottom:0.5rem' },
+      h('div', { class: 'row spread cards-head', style: 'margin-bottom:0.5rem' },
         h('h2', { style: 'margin:0' }, `Cards (${cards.length})`),
         cards.length ? search : null,
       ),
@@ -477,7 +477,7 @@ async function renderStudy(token, deckId) {
   let saveChain = Promise.resolve();
 
   const counts = h('div', { class: 'counts' });
-  const cardBox = h('div', { class: 'panel study-card' });
+  const cardBox = h('div', { class: 'panel study-card', onclick: () => reveal() });
   const actions = h('div', { class: 'study-actions' });
   const body = h('div', null, cardBox, actions);
 
