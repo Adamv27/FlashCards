@@ -2,7 +2,7 @@
 // Network-first, so a new deploy is picked up on the next load; the cache is only
 // a fallback when the network fails. Supabase and CDN requests are left alone.
 
-const CACHE = 'flashcards-v1';
+const CACHE = 'flashcards-v2';
 const SHELL = [
   './',
   './index.html',

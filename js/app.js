@@ -34,11 +34,52 @@ function mount(token, ...nodes) {
   return true;
 }
 
+// Stroke icons (Lucide-style paths, 24×24 grid).
+const ICONS = {
+  plus: ['M12 5v14', 'M5 12h14'],
+  search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'm21 21-4.3-4.3'],
+  pencil: ['M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z', 'm15 5 4 4'],
+  trash: ['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M10 11v6', 'M14 11v6'],
+  arrowLeft: ['m12 19-7-7 7-7', 'M19 12H5'],
+  chevronRight: ['m9 18 6-6-6-6'],
+  play: ['M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z'],
+  layers: ['M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z', 'm2 12.65 9.17 4.16a2 2 0 0 0 1.66 0L22 12.65', 'm2 17.65 9.17 4.16a2 2 0 0 0 1.66 0L22 17.65'],
+  check: ['M20 6 9 17l-5-5'],
+  clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
+  alert: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 8v4', 'M12 16h.01'],
+  logOut: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function icon(name, size = 16) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  const filled = name === 'play';
+  const attrs = {
+    viewBox: '0 0 24 24', width: size, height: size, class: 'icon', 'aria-hidden': 'true',
+    fill: filled ? 'currentColor' : 'none', stroke: 'currentColor', 'stroke-width': filled ? 1.5 : 2,
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+  };
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+  for (const d of ICONS[name]) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
+function brandMark(size = 28) {
+  const span = h('span', { class: 'brand-mark', 'aria-hidden': 'true' });
+  span.innerHTML = `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect width="32" height="32" rx="8" fill="currentColor"/><rect x="11.5" y="7" width="15" height="11" rx="2" fill="#fff" opacity=".5" transform="rotate(12 19 12.5)"/><rect x="5.5" y="11.5" width="16" height="12" rx="2" fill="#fff"/><rect x="8.5" y="15.25" width="9" height="1.75" rx=".875" fill="currentColor"/><rect x="8.5" y="18.75" width="5.5" height="1.75" rx=".875" fill="currentColor" opacity=".45"/></svg>`;
+  return span;
+}
+
 let toastTimer;
 function toast(message, kind = '') {
   const el = document.getElementById('toast');
-  el.textContent = message;
+  el.replaceChildren(icon(kind === 'error' ? 'alert' : 'check'), h('span', null, message));
   el.className = `toast ${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.hidden = true), kind === 'error' ? 5000 : 2500);
@@ -49,8 +90,70 @@ function fail(err) {
   toast(err?.message || String(err), 'error');
 }
 
+/**
+ * A modal dialog with Cancel / confirm buttons. Resolves true once onConfirm succeeds,
+ * false if dismissed. onConfirm may return false to keep the dialog open, or throw to
+ * show the error inside the dialog.
+ */
+function modal({ title, message, body, confirmLabel = 'Confirm', danger = false, onConfirm = () => {} }) {
+  return new Promise((resolve) => {
+    let result = false;
+    const error = h('div', { class: 'msg error', hidden: true });
+    const ok = h('button', { class: `btn ${danger ? 'btn-danger' : 'btn-primary'}`, type: 'submit' }, confirmLabel);
+    const cancel = h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => dlg.close() }, 'Cancel');
+    const dlg = h('dialog', { class: 'modal', onclose: () => { dlg.remove(); resolve(result); } },
+      h('form', {
+        class: 'modal-panel',
+        onsubmit: async (e) => {
+          e.preventDefault();
+          ok.disabled = true;
+          error.hidden = true;
+          try {
+            if ((await onConfirm()) === false) return;
+            result = true;
+            dlg.close();
+          } catch (err) {
+            error.textContent = err?.message || String(err);
+            error.hidden = false;
+          } finally {
+            ok.disabled = false;
+          }
+        },
+      },
+        h('div', { class: 'modal-head' }, h('h2', null, title), message ? h('p', null, message) : null),
+        body ? h('div', { class: 'modal-content' }, body) : null,
+        error,
+        h('div', { class: 'modal-actions' }, cancel, ok),
+      ),
+    );
+    // Click on the backdrop (outside the panel) dismisses.
+    let downOnBackdrop = false;
+    dlg.addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === dlg));
+    dlg.addEventListener('click', (e) => { if (downOnBackdrop && e.target === dlg) dlg.close(); });
+    document.body.append(dlg);
+    dlg.showModal();
+    (dlg.querySelector('input, textarea') || (danger ? cancel : ok)).focus();
+  });
+}
+
+function field(label, input, hint) {
+  return h('div', { class: 'field' },
+    h('label', { for: input.id || null }, label),
+    input,
+    hint ? h('div', { class: 'hint' }, hint) : null,
+  );
+}
+
+function stat(label, value, cls = '') {
+  return h('div', { class: `stat ${cls}` },
+    h('div', { class: 'stat-label' }, cls ? h('span', { class: 'dot' }) : null, label),
+    h('div', { class: 'stat-value' }, value),
+  );
+}
+
 function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 function endOfToday() { const d = new Date(); d.setHours(23, 59, 59, 999); return d; }
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Fetch every row of a query, paging past PostgREST's row limit. */
 async function fetchAll(build, pageSize = 1000) {
@@ -83,19 +186,39 @@ async function newIntroducedToday(deckId) {
   return new Map([...seen].map(([d, set]) => [d, set.size]));
 }
 
-function countSpan(n, cls) {
-  return h('span', { class: n ? cls : `${cls} zero` }, n);
+/** New / Learning / Due pills. With labels on the deck list, numbers only while studying. */
+function countPills(n, l, r, withLabels = false) {
+  const pill = (count, cls, label) => h('span', { class: `count ${cls}${count ? '' : ' zero'}`, title: label },
+    count, withLabels ? h('span', { class: 'lbl' }, label.toLowerCase()) : null);
+  return [pill(n, 'new', 'New'), pill(l, 'learn', 'Learning'), pill(r, 'due', 'Due')];
 }
 
 function dueLabel(card) {
-  if (card.state === 'new') return 'new';
+  if (card.state === 'new') return 'Not studied yet';
   const ms = new Date(card.due) - Date.now();
   if (card.state === 'review') {
-    const days = Math.round((new Date(card.due) - startOfToday()) / 86400000);
-    if (days <= 0) return 'due today';
-    return `in ${formatInterval(days * 86400000)}`;
+    const days = Math.floor((new Date(card.due) - startOfToday()) / 86400000);
+    if (days <= 0) return 'Due today';
+    return `Due in ${formatInterval(days * 86400000)}`;
   }
-  return ms <= 0 ? 'due now' : `in ${formatInterval(ms)}`;
+  return ms <= 0 ? 'Due now' : `Due in ${formatInterval(ms)}`;
+}
+
+/** A stable hue per deck name, for its avatar tile. */
+function deckHue(name) {
+  const hues = [222, 262, 152, 28, 335, 190, 45];
+  let sum = 0;
+  for (const ch of name) sum = (sum * 31 + ch.codePointAt(0)) >>> 0;
+  return hues[sum % hues.length];
+}
+
+function notFound(token) {
+  mount(token, h('div', { class: 'panel empty-state' },
+    h('div', { class: 'empty-icon' }, icon('alert', 22)),
+    h('h3', null, 'Deck not found'),
+    h('p', null, 'It may have been deleted.'),
+    h('a', { class: 'btn btn-secondary', href: '#/' }, icon('arrowLeft'), 'Back to decks'),
+  ));
 }
 
 // ---------- router ----------
@@ -107,7 +230,10 @@ async function route() {
 
   const topbar = document.getElementById('topbar');
   topbar.hidden = !session;
-  document.getElementById('user-email').textContent = session?.user?.email ?? '';
+  document.body.classList.toggle('signed-out', !session);
+  const email = session?.user?.email ?? '';
+  document.getElementById('user-email').textContent = email;
+  document.getElementById('user-avatar').textContent = (email[0] || '?').toUpperCase();
 
   if (!session) return renderAuth(token);
 
@@ -123,7 +249,12 @@ async function route() {
     return await renderDecks(token);
   } catch (err) {
     fail(err);
-    mount(token, h('div', { class: 'empty' }, 'Something went wrong. ', h('a', { href: '#/' }, 'Back to decks')));
+    mount(token, h('div', { class: 'panel empty-state' },
+      h('div', { class: 'empty-icon' }, icon('alert', 22)),
+      h('h3', null, 'Something went wrong'),
+      h('p', null, 'The page couldn’t be loaded. Check your connection and try again.'),
+      h('a', { class: 'btn btn-secondary', href: '#/' }, 'Back to decks'),
+    ));
   }
 }
 
@@ -131,19 +262,25 @@ async function route() {
 
 function renderAuth(token) {
   let mode = 'signin';
-  const email = h('input', { type: 'email', id: 'email', autocomplete: 'email', required: true });
+  const email = h('input', { type: 'email', id: 'email', autocomplete: 'email', placeholder: 'you@example.com', required: true });
   const password = h('input', { type: 'password', id: 'password', minlength: '6', required: true });
+  const pwHint = h('div', { class: 'hint' }, 'At least 6 characters.');
   const msg = h('div', { class: 'msg', hidden: true });
-  const submit = h('button', { class: 'btn', type: 'submit', style: 'width:100%;margin-top:1rem' });
-  const tabIn = h('button', { type: 'button', class: 'tab', onclick: () => setMode('signin') }, 'Sign in');
-  const tabUp = h('button', { type: 'button', class: 'tab', onclick: () => setMode('signup') }, 'Create account');
+  const submit = h('button', { class: 'btn btn-primary btn-lg btn-block', type: 'submit' });
+  const heading = h('h1');
+  const sub = h('p', { class: 'subtitle' });
+  const tabIn = h('button', { type: 'button', onclick: () => setMode('signin') }, 'Sign in');
+  const tabUp = h('button', { type: 'button', onclick: () => setMode('signup') }, 'Create account');
 
   function setMode(m) {
     mode = m;
     tabIn.classList.toggle('active', m === 'signin');
     tabUp.classList.toggle('active', m === 'signup');
+    heading.textContent = m === 'signin' ? 'Welcome back' : 'Create your account';
+    sub.textContent = m === 'signin' ? 'Sign in to pick up where you left off.' : 'Start learning with spaced repetition.';
     submit.textContent = m === 'signin' ? 'Sign in' : 'Create account';
     password.autocomplete = m === 'signin' ? 'current-password' : 'new-password';
+    pwHint.hidden = m === 'signin';
     msg.hidden = true;
   }
   function show(text, kind) {
@@ -177,14 +314,17 @@ function renderAuth(token) {
 
   setMode('signin');
   mount(token, h('div', { class: 'auth' },
-    h('h1', null, 'Flash Cards'),
-    h('form', { class: 'panel', onsubmit: onSubmit },
-      h('div', { class: 'tabs' }, tabIn, tabUp),
-      h('div', { class: 'field' }, h('label', { for: 'email' }, 'Email'), email),
-      h('div', { class: 'field' }, h('label', { for: 'password' }, 'Password'), password),
+    h('div', { class: 'auth-brand' }, brandMark(44)),
+    heading,
+    sub,
+    h('form', { class: 'panel auth-card', onsubmit: onSubmit },
+      h('div', { class: 'segmented', role: 'group', 'aria-label': 'Account' }, tabIn, tabUp),
+      field('Email', email),
+      h('div', { class: 'field' }, h('label', { for: 'password' }, 'Password'), password, pwHint),
       submit,
       msg,
     ),
+    h('p', { class: 'auth-foot' }, 'Anki-style spaced repetition, synced across your devices.'),
   ));
   email.focus();
 }
@@ -207,51 +347,76 @@ async function renderDecks(token) {
     if (c.state === 'new') s.new++;
     else if (new Date(c.due) <= eod) c.state === 'review' ? s.review++ : s.learn++;
   }
+  const totals = { cards: 0, new: 0, due: 0 };
   for (const [id, s] of stats) {
     s.new = Math.min(s.new, Math.max(0, DEFAULTS.newCardsPerDay - (introduced.get(id) ?? 0)));
+    totals.cards += s.total;
+    totals.new += s.new;
+    totals.due += s.learn + s.review;
   }
 
-  const nameInput = h('input', { placeholder: 'New deck name', maxlength: '200', required: true });
-  const createForm = h('form', {
-    class: 'row', style: 'flex-wrap:nowrap',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      const name = nameInput.value.trim();
-      if (!name) return;
-      const { data, error } = await sb.from('decks').insert({ name }).select('id').single();
-      if (error) return fail(error);
-      location.hash = `#/deck/${data.id}`;
-    },
-  }, nameInput, h('button', { class: 'btn', type: 'submit', style: 'white-space:nowrap' }, 'Create deck'));
+  async function newDeck() {
+    const name = h('input', { id: 'deck-name', maxlength: '200', placeholder: 'e.g. Spanish vocabulary', autocomplete: 'off', required: true });
+    const desc = h('input', { id: 'deck-desc', maxlength: '500', placeholder: 'Optional', autocomplete: 'off' });
+    let id;
+    const created = await modal({
+      title: 'New deck',
+      message: 'Group related cards together. You can rename it any time.',
+      body: [field('Name', name), field('Description', desc)],
+      confirmLabel: 'Create deck',
+      onConfirm: async () => {
+        const n = name.value.trim();
+        if (!n) { name.focus(); return false; }
+        const { data, error } = await sb.from('decks').insert({ name: n, description: desc.value.trim() }).select('id').single();
+        if (error) throw error;
+        id = data.id;
+      },
+    });
+    if (created) location.hash = `#/deck/${id}`;
+  }
+
+  const ready = totals.new + totals.due;
+  const subtitle = !decks.length
+    ? 'Create a deck to start studying.'
+    : ready
+      ? `${plural(ready, 'card')} ready to study today.`
+      : 'You’re all caught up for today.';
 
   const list = decks.length
     ? h('ul', { class: 'deck-list' }, decks.map((d) => {
         const s = stats.get(d.id);
         const anything = s.new + s.learn + s.review > 0;
-        return h('li', { class: 'deck-item' },
-          h('div', { class: 'name' },
-            h('a', { href: `#/deck/${d.id}` }, d.name),
-            h('div', { class: 'muted small' }, `${s.total} card${s.total === 1 ? '' : 's'}`),
+        return h('li', { class: 'deck-row' },
+          h('div', { class: 'deck-tile', style: `--hue:${deckHue(d.name)}`, 'aria-hidden': 'true' }, [...d.name.trim()][0]?.toUpperCase() ?? '?'),
+          h('div', { class: 'deck-info' },
+            h('a', { class: 'deck-name', href: `#/deck/${d.id}` }, d.name),
+            h('div', { class: 'deck-sub' }, plural(s.total, 'card'), d.description ? ` · ${d.description}` : ''),
           ),
-          h('div', { class: 'counts', title: 'New · Learning · Due' },
-            countSpan(s.new, 'c-new'), countSpan(s.learn, 'c-learn'), countSpan(s.review, 'c-review')),
+          h('div', { class: 'counts deck-counts' }, countPills(s.new, s.learn, s.review, true)),
           h('button', {
-            class: 'btn btn-sm', disabled: !anything,
+            class: `btn btn-sm ${anything ? 'btn-primary' : 'btn-secondary'}`, disabled: !anything,
             onclick: () => (location.hash = `#/study/${d.id}`),
           }, 'Study'),
         );
       }))
-    : h('div', { class: 'panel empty' }, 'No decks yet. Create one above to get started.');
+    : h('div', { class: 'panel empty-state' },
+        h('div', { class: 'empty-icon' }, icon('layers', 22)),
+        h('h3', null, 'No decks yet'),
+        h('p', null, 'A deck holds a set of related cards. Create your first one, then add cards to study.'),
+        h('button', { class: 'btn btn-primary', onclick: newDeck }, icon('plus'), 'Create a deck'),
+      );
 
   mount(token,
-    h('div', { class: 'row spread' },
-      h('h1', null, 'Your decks'),
-      decks.length ? h('div', { class: 'legend muted' },
-        h('span', { class: 'c-new' }, 'New'), ' · ',
-        h('span', { class: 'c-learn' }, 'Learning'), ' · ',
-        h('span', { class: 'c-review' }, 'Due')) : null,
+    h('div', { class: 'page-head' },
+      h('div', { class: 'page-title' }, h('h1', null, 'Decks'), h('p', { class: 'subtitle' }, subtitle)),
+      decks.length ? h('div', { class: 'page-actions' },
+        h('button', { class: 'btn btn-primary', onclick: newDeck }, icon('plus'), 'New deck')) : null,
     ),
-    h('div', { class: 'panel', style: 'margin-top:0.75rem' }, createForm),
+    decks.length ? h('div', { class: 'stats' },
+      stat('Due today', totals.due, 'due'),
+      stat('New today', totals.new, 'new'),
+      stat('Total cards', totals.cards),
+    ) : null,
     list,
   );
 }
@@ -267,67 +432,80 @@ async function renderDeck(token, deckId) {
       .order('created_at', { ascending: false })),
   ]);
   if (error) throw error;
-  if (!deck) {
-    mount(token, h('div', { class: 'empty' }, 'Deck not found. ', h('a', { href: '#/' }, 'Back to decks')));
-    return;
-  }
+  if (!deck) return notFound(token);
 
   let filter = '';
 
-  // Header (view / edit)
+  // Header: breadcrumb, title, actions and stats
   const header = h('div');
-  function renderHeader(editing) {
-    if (!editing) {
-      header.replaceChildren(
-        h('div', { class: 'row spread' },
-          h('div', null,
-            h('a', { href: '#/', class: 'small' }, '← All decks'),
-            h('h1', { style: 'margin-top:0.25rem' }, deck.name),
-            deck.description ? h('p', { class: 'muted', style: 'margin:0' }, deck.description) : null,
-          ),
-          h('div', { class: 'row deck-actions' },
-            h('button', { class: 'btn', disabled: !cards.length, onclick: () => (location.hash = `#/study/${deck.id}`) }, 'Study'),
-            h('button', { class: 'btn btn-ghost', onclick: () => renderHeader(true) }, 'Edit'),
-            h('button', { class: 'btn btn-danger', onclick: deleteDeck }, 'Delete'),
-          ),
-        ),
-      );
-      return;
+  function renderHeader() {
+    const eod = endOfToday();
+    let nNew = 0, nLearn = 0, nDue = 0;
+    for (const c of cards) {
+      if (c.state === 'new') nNew++;
+      else if (c.state === 'review') { if (new Date(c.due) <= eod) nDue++; }
+      else nLearn++;
     }
-    const name = h('input', { value: deck.name, maxlength: '200', required: true });
-    const desc = h('input', { value: deck.description, placeholder: 'Optional description' });
-    header.replaceChildren(h('form', {
-      class: 'panel stack',
-      onsubmit: async (e) => {
-        e.preventDefault();
-        const patch = { name: name.value.trim(), description: desc.value.trim() };
-        if (!patch.name) return;
-        const { error } = await sb.from('decks').update(patch).eq('id', deck.id);
-        if (error) return fail(error);
-        Object.assign(deck, patch);
-        renderHeader(false);
-      },
-    },
-      h('div', null, h('label', null, 'Deck name'), name),
-      h('div', null, h('label', null, 'Description'), desc),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn', type: 'submit' }, 'Save'),
-        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => renderHeader(false) }, 'Cancel'),
+    header.replaceChildren(
+      h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' },
+        h('a', { href: '#/' }, 'Decks'), icon('chevronRight', 14), h('span', null, deck.name)),
+      h('div', { class: 'page-head' },
+        h('div', { class: 'page-title' },
+          h('h1', null, deck.name),
+          deck.description ? h('p', { class: 'subtitle' }, deck.description) : null,
+        ),
+        h('div', { class: 'page-actions deck-actions' },
+          h('button', { class: 'btn btn-secondary', onclick: editDeck }, icon('pencil'), 'Edit'),
+          h('button', { class: 'btn btn-secondary btn-icon danger', title: 'Delete deck', 'aria-label': 'Delete deck', onclick: deleteDeck }, icon('trash')),
+          h('button', { class: 'btn btn-primary', disabled: !cards.length, onclick: () => (location.hash = `#/study/${deck.id}`) },
+            icon('play', 14), 'Study now'),
+        ),
       ),
-    ));
-    name.focus();
+      h('div', { class: 'stats stats-4' },
+        stat('Total cards', cards.length),
+        stat('New', nNew, 'new'),
+        stat('Learning', nLearn, 'learn'),
+        stat('Due today', nDue, 'due'),
+      ),
+    );
+  }
+
+  async function editDeck() {
+    const name = h('input', { id: 'deck-name', value: deck.name, maxlength: '200', autocomplete: 'off', required: true });
+    const desc = h('input', { id: 'deck-desc', value: deck.description, maxlength: '500', placeholder: 'Optional', autocomplete: 'off' });
+    await modal({
+      title: 'Edit deck',
+      body: [field('Name', name), field('Description', desc)],
+      confirmLabel: 'Save changes',
+      onConfirm: async () => {
+        const patch = { name: name.value.trim(), description: desc.value.trim() };
+        if (!patch.name) { name.focus(); return false; }
+        const { error } = await sb.from('decks').update(patch).eq('id', deck.id);
+        if (error) throw error;
+        Object.assign(deck, patch);
+        renderHeader();
+      },
+    });
   }
 
   async function deleteDeck() {
-    if (!confirm(`Delete "${deck.name}" and all ${cards.length} of its cards? This can't be undone.`)) return;
-    const { error } = await sb.from('decks').delete().eq('id', deck.id);
-    if (error) return fail(error);
+    const deleted = await modal({
+      title: 'Delete this deck?',
+      message: `“${deck.name}” and all ${plural(cards.length, 'card')} in it will be permanently deleted. This can’t be undone.`,
+      confirmLabel: 'Delete deck',
+      danger: true,
+      onConfirm: async () => {
+        const { error } = await sb.from('decks').delete().eq('id', deck.id);
+        if (error) throw error;
+      },
+    });
+    if (!deleted) return;
     toast('Deck deleted');
     location.hash = '#/';
   }
 
   // Add card form
-  const front = h('textarea', { placeholder: 'Question / prompt', id: 'front' });
+  const front = h('textarea', { placeholder: 'Question or prompt', id: 'front' });
   const back = h('textarea', { placeholder: 'Answer', id: 'back' });
   async function addCard(e) {
     e?.preventDefault();
@@ -340,7 +518,7 @@ async function renderDeck(token, deckId) {
     cards.unshift(data);
     front.value = back.value = '';
     front.focus();
-    renderHeader(false);
+    renderHeader();
     renderTable();
     toast('Card added');
   }
@@ -349,40 +527,41 @@ async function renderDeck(token, deckId) {
   back.addEventListener('keydown', ctrlEnter);
 
   const addForm = h('form', { class: 'panel', onsubmit: addCard },
-    h('h2', null, 'Add a card'),
-    h('div', { class: 'grid-2' },
-      h('div', null, h('label', { for: 'front' }, 'Front'), front),
-      h('div', null, h('label', { for: 'back' }, 'Back'), back),
-    ),
-    h('div', { class: 'row spread', style: 'margin-top:0.75rem' },
-      h('span', { class: 'muted small key-hint' }, 'Ctrl+Enter to add'),
-      h('button', { class: 'btn', type: 'submit' }, 'Add card'),
+    h('div', { class: 'panel-head' }, h('h2', null, 'Add a card')),
+    h('div', { class: 'panel-body' },
+      h('div', { class: 'grid-2' }, field('Front', front), field('Back', back)),
+      h('div', { class: 'form-foot' },
+        h('span', { class: 'key-hint' }, h('kbd', null, 'Ctrl'), h('kbd', null, 'Enter'), 'to add'),
+        h('button', { class: 'btn btn-primary', type: 'submit', style: 'margin-left:auto' }, icon('plus'), 'Add card'),
+      ),
     ),
   );
 
   // Card table
-  const tableWrap = h('div');
+  const cardsPanel = h('div', { class: 'panel' });
   const search = h('input', {
-    type: 'search', placeholder: 'Search cards', style: 'max-width:240px',
+    type: 'search', placeholder: 'Search cards', 'aria-label': 'Search cards',
     oninput: () => { filter = search.value.toLowerCase(); renderTable(); },
   });
+  const searchBox = h('div', { class: 'search' }, icon('search', 15), search);
 
   function cardRow(card) {
     return h('tr', null,
       h('td', { class: 'text front', 'data-label': 'Front' }, card.front),
       h('td', { class: 'text back', 'data-label': 'Back' }, card.back),
-      h('td', { class: 'status' }, h('span', { class: `badge ${card.state}` }, card.state), h('div', { class: 'muted small' }, dueLabel(card))),
-      h('td', { class: 'actions' },
-        h('button', { class: 'btn-link small', onclick: (e) => editRow(card, e.target.closest('tr')) }, 'Edit'),
-        h('span', { class: 'sep' }, ' · '),
-        h('button', { class: 'btn-link small', style: 'color:var(--again)', onclick: () => deleteCard(card) }, 'Delete'),
-      ),
+      h('td', { class: 'status' }, h('div', { class: 'status-cell' },
+        h('span', { class: `badge ${card.state}` }, card.state),
+        h('span', { class: 'due-label' }, dueLabel(card)))),
+      h('td', { class: 'actions' }, h('div', { class: 'row-actions' },
+        h('button', { class: 'btn btn-ghost btn-icon btn-sm', title: 'Edit card', 'aria-label': 'Edit card', onclick: (e) => editRow(card, e.currentTarget.closest('tr')) }, icon('pencil', 15)),
+        h('button', { class: 'btn btn-ghost btn-icon btn-sm danger', title: 'Delete card', 'aria-label': 'Delete card', onclick: () => deleteCard(card) }, icon('trash', 15)),
+      )),
     );
   }
 
   function editRow(card, tr) {
-    const f = h('textarea', { value: card.front });
-    const b = h('textarea', { value: card.back });
+    const f = h('textarea', { value: card.front, 'aria-label': 'Front' });
+    const b = h('textarea', { value: card.back, 'aria-label': 'Back' });
     async function save() {
       const patch = { front: f.value.trim(), back: b.value.trim() };
       if (!patch.front || !patch.back) return toast('Both sides need some text', 'error');
@@ -395,21 +574,29 @@ async function renderDeck(token, deckId) {
       h('td', { class: 'text front', 'data-label': 'Front' }, f),
       h('td', { class: 'text back', 'data-label': 'Back' }, b),
       h('td', { class: 'status' }),
-      h('td', { class: 'actions' },
-        h('button', { class: 'btn btn-sm', onclick: save }, 'Save'), ' ',
-        h('button', { class: 'btn btn-ghost btn-sm', onclick: renderTable }, 'Cancel'),
-      ),
+      h('td', { class: 'actions' }, h('div', { class: 'row-actions' },
+        h('button', { class: 'btn btn-primary btn-sm', onclick: save }, 'Save'),
+        h('button', { class: 'btn btn-secondary btn-sm', onclick: renderTable }, 'Cancel'),
+      )),
     );
     tr.replaceWith(row);
     f.focus();
   }
 
   async function deleteCard(card) {
-    if (!confirm('Delete this card?')) return;
-    const { error } = await sb.from('cards').delete().eq('id', card.id);
-    if (error) return fail(error);
+    const deleted = await modal({
+      title: 'Delete this card?',
+      message: 'The card and its review progress will be permanently deleted.',
+      confirmLabel: 'Delete card',
+      danger: true,
+      onConfirm: async () => {
+        const { error } = await sb.from('cards').delete().eq('id', card.id);
+        if (error) throw error;
+      },
+    });
+    if (!deleted) return;
     cards.splice(cards.indexOf(card), 1);
-    renderHeader(false);
+    renderHeader();
     renderTable();
   }
 
@@ -417,25 +604,27 @@ async function renderDeck(token, deckId) {
     const shown = filter
       ? cards.filter((c) => c.front.toLowerCase().includes(filter) || c.back.toLowerCase().includes(filter))
       : cards;
-    tableWrap.replaceChildren(
-      h('div', { class: 'row spread cards-head', style: 'margin-bottom:0.5rem' },
-        h('h2', { style: 'margin:0' }, `Cards (${cards.length})`),
-        cards.length ? search : null,
+    cardsPanel.replaceChildren(
+      h('div', { class: 'panel-head cards-head' },
+        h('h2', null, 'Cards', h('span', { class: 'chip' }, cards.length)),
+        cards.length ? searchBox : null,
       ),
       cards.length === 0
         ? h('div', { class: 'empty' }, 'No cards yet. Add your first one above.')
         : shown.length === 0
           ? h('div', { class: 'empty' }, 'No cards match your search.')
           : h('table', { class: 'card-table' },
-              h('thead', null, h('tr', null, h('th', null, 'Front'), h('th', null, 'Back'), h('th', null, 'Status'), h('th', null))),
+              h('thead', null, h('tr', null,
+                h('th', null, 'Front'), h('th', null, 'Back'), h('th', null, 'Status'),
+                h('th', null, h('span', { class: 'sr-only' }, 'Actions')))),
               h('tbody', null, shown.map(cardRow)),
             ),
     );
   }
 
-  renderHeader(false);
+  renderHeader();
   renderTable();
-  mount(token, header, h('div', { style: 'height:1rem' }), addForm, h('div', { class: 'panel', style: 'margin-top:1rem' }, tableWrap));
+  mount(token, header, h('div', { class: 'stack' }, addForm, cardsPanel));
 }
 
 // ---------- study ----------
@@ -451,10 +640,7 @@ async function renderStudy(token, deckId) {
     newIntroducedToday(deckId),
   ]);
   if (error) throw error;
-  if (!deck) {
-    mount(token, h('div', { class: 'empty' }, 'Deck not found. ', h('a', { href: '#/' }, 'Back to decks')));
-    return;
-  }
+  if (!deck) return notFound(token);
 
   const newLimit = Math.max(0, DEFAULTS.newCardsPerDay - (introduced.get(deckId) ?? 0));
   let fresh = [];
@@ -476,10 +662,11 @@ async function renderStudy(token, deckId) {
   let studied = 0;
   let saveChain = Promise.resolve();
 
-  const counts = h('div', { class: 'counts' });
-  const cardBox = h('div', { class: 'panel study-card', onclick: () => reveal() });
+  const counts = h('div', { class: 'study-counts' });
+  const progressBar = h('div', { class: 'progress-bar' });
+  const progress = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Session progress', 'aria-valuemin': '0', 'aria-valuemax': '100' }, progressBar);
+  const cardBox = h('div', { class: 'study-card', onclick: () => reveal() });
   const actions = h('div', { class: 'study-actions' });
-  const body = h('div', null, cardBox, actions);
 
   function pickNext() {
     const now = Date.now();
@@ -498,7 +685,11 @@ async function renderStudy(token, deckId) {
     const n = q.fresh.length + (currentFrom === 'fresh' ? 1 : 0);
     const l = q.learning.length + (currentFrom === 'learning' ? 1 : 0);
     const r = q.review.length + (currentFrom === 'review' ? 1 : 0);
-    counts.replaceChildren(countSpan(n, 'c-new'), countSpan(l, 'c-learn'), countSpan(r, 'c-review'));
+    counts.replaceChildren(...countPills(n, l, r));
+    const total = studied + n + l + r;
+    const pct = total ? Math.round((studied / total) * 100) : 100;
+    progressBar.style.width = `${pct}%`;
+    progress.setAttribute('aria-valuenow', pct);
   }
 
   function showNext() {
@@ -506,9 +697,15 @@ async function renderStudy(token, deckId) {
     revealed = false;
     renderCounts();
     if (!current) return renderDone();
-    cardBox.replaceChildren(h('div', { class: 'face' }, current.front));
+    cardBox.className = 'study-card';
+    cardBox.replaceChildren(
+      h('span', { class: `badge card-badge ${current.state}` }, current.state),
+      h('div', { class: 'face front' }, current.front),
+      h('div', { class: 'tap-hint' }, 'Tap to show answer'),
+    );
+    actions.className = 'study-actions';
     actions.replaceChildren(
-      h('button', { class: 'btn show', onclick: reveal }, 'Show answer ', h('kbd', null, 'Space')),
+      h('button', { class: 'btn btn-primary btn-lg show', onclick: reveal }, 'Show answer', h('kbd', null, 'Space')),
     );
     actions.querySelector('button').focus();
   }
@@ -516,16 +713,20 @@ async function renderStudy(token, deckId) {
   function reveal() {
     if (!current || revealed) return;
     revealed = true;
+    cardBox.className = 'study-card revealed';
     cardBox.replaceChildren(
-      h('div', { class: 'face' }, current.front),
-      h('hr'),
+      h('span', { class: `badge card-badge ${current.state}` }, current.state),
+      h('div', { class: 'face front' }, current.front),
+      h('div', { class: 'divider' }, 'Answer'),
       h('div', { class: 'face back' }, current.back),
     );
     const ivl = previewIntervals(current, new Date());
-    const btn = (rating, cls, label) => h('button', { class: `btn rate ${cls}`, onclick: () => answer(rating) },
-      h('span', { class: 'label' }, label),
-      h('span', { class: 'ivl' }, ivl[rating], ' ', h('kbd', null, rating)),
+    const btn = (rating, cls, label) => h('button', { class: `rate ${cls}`, onclick: () => answer(rating) },
+      h('span', { class: 'rate-label' }, label),
+      h('span', { class: 'rate-ivl' }, ivl[rating]),
+      h('kbd', null, rating),
     );
+    actions.className = 'study-actions rating';
     actions.replaceChildren(
       btn(RATING.AGAIN, 'again', 'Again'),
       btn(RATING.HARD, 'hard', 'Hard'),
@@ -568,19 +769,21 @@ async function renderStudy(token, deckId) {
     const waiting = q.learning.length
       ? new Date(Math.min(...q.learning.map((c) => new Date(c.due))))
       : null;
+    cardBox.className = 'study-card is-done';
     cardBox.replaceChildren(h('div', { class: 'done' },
-      h('div', { class: 'big' }, waiting ? '⏳' : '🎉'),
-      h('h2', null, waiting ? 'Nothing due right now' : 'Deck finished for today'),
-      h('p', { class: 'muted' },
-        studied ? `You reviewed ${studied} card${studied === 1 ? '' : 's'} this session. ` : '',
+      h('div', { class: `done-icon ${waiting ? 'wait' : ''}` }, icon(waiting ? 'clock' : 'check', 26)),
+      h('h2', null, waiting ? 'Nothing due right now' : 'All done for today'),
+      h('p', null,
+        studied ? `You reviewed ${plural(studied, 'card')} this session. ` : '',
         waiting
           ? `${q.learning.length} learning card${q.learning.length === 1 ? ' is' : 's are'} due again in ${formatInterval(waiting - Date.now())}.`
           : 'Come back tomorrow for your next reviews.'),
     ));
+    actions.className = 'study-actions done-actions';
     actions.replaceChildren(...[
-      waiting && h('button', { class: 'btn', onclick: showNext }, 'Check again'),
-      h('a', { class: 'btn btn-ghost', href: `#/deck/${deckId}` }, 'Back to deck'),
-      h('a', { class: 'btn btn-ghost', href: '#/' }, 'All decks'),
+      waiting && h('button', { class: 'btn btn-primary', onclick: showNext }, 'Check again'),
+      h('a', { class: `btn ${waiting ? 'btn-secondary' : 'btn-primary'}`, href: `#/deck/${deckId}` }, 'Back to deck'),
+      h('a', { class: 'btn btn-secondary', href: '#/' }, 'All decks'),
     ].filter(Boolean));
   }
 
@@ -601,10 +804,10 @@ async function renderStudy(token, deckId) {
   cleanup = () => document.removeEventListener('keydown', onKey);
 
   const header = h('div', { class: 'study-head' },
-    h('div', null, h('a', { href: `#/deck/${deckId}`, class: 'small' }, `← ${deck.name}`)),
+    h('a', { href: `#/deck/${deckId}`, class: 'back-link' }, icon('arrowLeft'), h('span', null, deck.name)),
     counts,
   );
-  if (!mount(token, h('div', { class: 'study' }, header, body))) return;
+  if (!mount(token, h('div', { class: 'study' }, header, progress, cardBox, actions))) return;
   showNext();
 }
 
