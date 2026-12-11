@@ -30,7 +30,7 @@ function h(tag, props, ...children) {
 
 function mount(token, ...nodes) {
   if (token !== routeToken) return false;
-  app.replaceChildren(...nodes);
+  app.replaceChildren(...nodes.filter((n) => n != null && n !== false));
   return true;
 }
 
