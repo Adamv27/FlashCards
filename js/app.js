@@ -8,6 +8,7 @@ const app = document.getElementById('app');
 let session = null;
 let routeToken = 0;          // increments on each navigation; stale async renders bail out
 let cleanup = () => {};      // teardown for the current view (e.g. keyboard handlers)
+let pendingWrites = Promise.resolve();   // study answers still being saved
 
 // ---------- helpers ----------
 
@@ -761,6 +762,7 @@ async function renderStudy(token, deckId) {
       const { error: e2 } = await sb.from('reviews').insert(log);
       if (e2) throw e2;
     }).catch(fail);
+    pendingWrites = saveChain;
 
     showNext();
   }
@@ -811,6 +813,61 @@ async function renderStudy(token, deckId) {
   showNext();
 }
 
+// ---------- updates ----------
+// A home screen app (iOS especially) resumes the page already in memory rather than
+// reloading it, so it never fetches a new deploy. Each time the app comes back to the
+// foreground, compare the app's files with the server's copies and reload if they
+// changed. If reloading now would lose something (a study session, an open dialog,
+// typed text), wait until the next navigation instead.
+
+const APP_FILES = ['../index.html', '../css/styles.css', './app.js', './srs.js', './config.js']
+  .map((path) => new URL(path, import.meta.url).href);
+const UPDATED_FLAG = 'flashcards-updated';
+let loadedVersion = null;
+let updateReady = false;
+let lastUpdateCheck = 0;
+
+async function fetchAppVersion() {
+  const texts = await Promise.all(APP_FILES.map(async (url) => {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${res.status} ${url}`);
+    return res.text();
+  }));
+  return texts.join('\u0000');
+}
+
+function safeToReload() {
+  if (location.hash.startsWith('#/study/')) return false;
+  if (document.querySelector('dialog[open]')) return false;
+  return ![...app.querySelectorAll('input, textarea')].some((el) => el.value.trim());
+}
+
+async function applyUpdate() {
+  await pendingWrites;   // never cut off a review that is still saving
+  sessionStorage.setItem(UPDATED_FLAG, '1');
+  location.reload();
+}
+
+async function checkForUpdate() {
+  if (updateReady || !loadedVersion || Date.now() - lastUpdateCheck < 30000) return;
+  lastUpdateCheck = Date.now();
+  navigator.serviceWorker?.getRegistration().then((reg) => reg?.update()).catch(() => {});
+  let latest;
+  try {
+    latest = await fetchAppVersion();
+  } catch {
+    return;   // offline or a server error: try again next time
+  }
+  if (latest === loadedVersion) return;
+  updateReady = true;
+  if (safeToReload()) applyUpdate();
+}
+
+fetchAppVersion().then((v) => (loadedVersion = v)).catch(() => {});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+});
+
 // ---------- boot ----------
 
 document.getElementById('sign-out').addEventListener('click', async () => {
@@ -818,7 +875,8 @@ document.getElementById('sign-out').addEventListener('click', async () => {
   if (error) fail(error);
 });
 
-window.addEventListener('hashchange', route);
+// With an update waiting, the next navigation loads the new version at its destination.
+window.addEventListener('hashchange', () => (updateReady ? applyUpdate() : route()));
 
 // Service worker makes the site installable to the home screen. Resolved relative to
 // this file so it always registers at the site root.
@@ -837,3 +895,8 @@ sb.auth.onAuthStateChange((_event, s) => {
   }
 });
 route();
+
+if (sessionStorage.getItem(UPDATED_FLAG)) {
+  sessionStorage.removeItem(UPDATED_FLAG);
+  toast('Updated to the latest version');
+}
