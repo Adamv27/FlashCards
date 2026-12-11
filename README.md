@@ -11,6 +11,15 @@ npm test             # scheduler unit tests
 
 Any static file server works. The page uses ES modules, so open it over `http://`, not `file://`.
 
+## Install on your phone
+
+The site is a Progressive Web App, so it can sit on your home screen and open full screen like a regular app.
+
+- **iPhone (Safari):** tap Share → **Add to Home Screen**.
+- **Android (Chrome):** tap the menu → **Install app** (or accept the install prompt).
+
+`manifest.webmanifest` holds the app name, colors and icons (in `icons/`). `sw.js` is the service worker. It fetches from the network first, so new deploys show up straight away, and it only uses its cache when the network fails. Supabase requests always go straight to the network.
+
 ## Layout
 
 | Path | What it is |

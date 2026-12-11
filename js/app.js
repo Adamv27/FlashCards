@@ -617,6 +617,12 @@ document.getElementById('sign-out').addEventListener('click', async () => {
 
 window.addEventListener('hashchange', route);
 
+// Service worker makes the site installable to the home screen. Resolved relative to
+// this file so it always registers at the site root.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch((err) => console.warn('Service worker:', err));
+}
+
 const { data } = await sb.auth.getSession();
 session = data.session;
 sb.auth.onAuthStateChange((_event, s) => {
