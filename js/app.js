@@ -539,12 +539,19 @@ async function renderDeck(token, deckId) {
   );
 
   // Card table
-  const cardsPanel = h('div', { class: 'panel' });
   const search = h('input', {
     type: 'search', placeholder: 'Search cards', 'aria-label': 'Search cards',
     oninput: () => { filter = search.value.toLowerCase(); renderTable(); },
   });
   const searchBox = h('div', { class: 'search' }, icon('search', 15), search);
+  const cardCount = h('span', { class: 'chip' });
+  // The head stays in the DOM and only the list re-renders: detaching the search
+  // input, even to re-insert it right away, would drop its focus.
+  const cardList = h('div');
+  const cardsPanel = h('div', { class: 'panel' },
+    h('div', { class: 'panel-head cards-head' }, h('h2', null, 'Cards', cardCount), searchBox),
+    cardList,
+  );
 
   function cardRow(card) {
     return h('tr', null,
@@ -605,11 +612,9 @@ async function renderDeck(token, deckId) {
     const shown = filter
       ? cards.filter((c) => c.front.toLowerCase().includes(filter) || c.back.toLowerCase().includes(filter))
       : cards;
-    cardsPanel.replaceChildren(
-      h('div', { class: 'panel-head cards-head' },
-        h('h2', null, 'Cards', h('span', { class: 'chip' }, cards.length)),
-        cards.length ? searchBox : null,
-      ),
+    cardCount.textContent = cards.length;
+    searchBox.hidden = cards.length === 0;
+    cardList.replaceChildren(
       cards.length === 0
         ? h('div', { class: 'empty' }, 'No cards yet. Add your first one above.')
         : shown.length === 0
